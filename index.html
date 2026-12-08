@@ -79,7 +79,7 @@ input{font:inherit;color:inherit}
 
 /* Dias */
 .dias{position:sticky;top:0;z-index:20;margin:0 -12px;padding:10px 12px 12px;background:linear-gradient(var(--bg) 82%,rgba(244,245,247,0))}
-.dias-in{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.dias-in{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .dia{position:relative;height:56px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:background .2s}
 .dia small{font-size:12px;font-weight:600;color:var(--muted)}
 .dia b{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -421,6 +421,7 @@ body.com-timer .toast{bottom:calc(var(--nav-h) + var(--sb) + 150px)}
 /* ==========================================================================
    1. TREINO (planilha "Treino nota 10")
    g: 'G' = músculo grande, descanso 1:30 | 'P' = músculo pequeno, descanso 1:15
+   Dia que não está no PLANO (domingo e quinta) aparece como descanso
    prog: 'dupla' | 'top' | 'piramide' | 'abd'
    aq: séries de aquecimento | n: séries válidas | faixa: [mín, máx] de reps
    piramide: reps de cada série, incluindo o aquecimento quando aq = 1
@@ -428,63 +429,58 @@ body.com-timer .toast{bottom:calc(var(--nav-h) + var(--sb) + 150px)}
 const DESCANSO = { G: 90, P: 75 };
 
 const CARDIO_PADRAO = { opcoes: ['Escada', 'Esteira', 'Elíptico'], min: 20, int: 'Moderado a avançado' };
-const ABDOMEN = { nome: 'Abdômen máquina + vácuo', g: 'P', m: 'abdomen', esq: '3x15 a 20 + 4x20s', tec: '', prog: 'abd', n: 3, faixa: [15, 20], vacuo: 4 };
+/* id fixo para manter o histórico do abdômen da versão anterior (que tinha vácuo) */
+const ABDOMEN = { id: 'abdomen-maquina-vacuo', nome: 'Abdômen máquina', g: 'P', m: 'abdomen', esq: '3x15 a 20', tec: 'Vácuo vai para casa, junto com as poses', prog: 'abd', n: 3, faixa: [15, 20] };
 
+/* Versão dez/2026: sem dia de ombro. Ombro distribuído na semana, quinta é descanso,
+   até 1h10 de musculação + 20 min de cardio. Nomes mantidos = histórico mantido. */
 const PLANO = [
   { key: 'seg', curto: 'Seg', nome: 'Segunda-feira', titulo: 'Costas (largura), bíceps e posterior', poses: false, cardio: CARDIO_PADRAO,
     ex: [
       { nome: 'Pegada aberta livre ou graviton', g: 'G', m: 'costas', esq: '4x8 a 10', tec: '1 aquecimento + 3 válidas', prog: 'dupla', aq: 1, n: 3, faixa: [8, 10] },
+      { nome: 'Iso-lateral pulldown na máquina', curto: 'Pulldown iso-lateral', g: 'G', m: 'costas', esq: '3x6 a 10', tec: 'Top set + 2 back-off, unilateral, sem aproximações', prog: 'top', n: 3, faixa: [6, 10] },
       { nome: 'Puxada alta triângulo', g: 'G', m: 'costas', esq: '3x10 a 12', tec: '', prog: 'dupla', n: 3, faixa: [10, 12] },
-      { nome: 'Puxada alta neutra', g: 'G', m: 'costas', esq: '3x10 a 12', tec: 'Barra média', prog: 'dupla', n: 3, faixa: [10, 12] },
-      { nome: 'Iso-lateral pulldown na máquina', curto: 'Pulldown iso-lateral', g: 'G', m: 'costas', esq: '4x6 a 10', tec: 'Top set + back-off, unilateral', prog: 'top', n: 4, faixa: [6, 10] },
       { nome: 'Pullover máquina', g: 'G', m: 'costas', esq: '3x12 a 15', tec: 'Pausa de 1s', prog: 'dupla', n: 3, faixa: [12, 15] },
-      { nome: 'Crucifixo invertido na máquina', g: 'P', m: 'ombro', selo: 'Ombro posterior', esq: '4x15 a 20', tec: '', prog: 'dupla', n: 4, faixa: [15, 20] },
+      { nome: 'Crucifixo invertido na máquina', g: 'P', m: 'ombro', selo: 'Ombro posterior', esq: '3x15 a 20', tec: '', prog: 'dupla', n: 3, faixa: [15, 20] },
       { nome: 'Rosca 45° na polia baixa + martelo halter', g: 'P', m: 'biceps', esq: '3x10 a 12', tec: 'Bi-set', prog: 'dupla', n: 3, faixa: [10, 12], partes: ['Rosca 45° na polia', 'Martelo com halter'] },
-      { nome: 'Rosca scott barra W', g: 'P', m: 'biceps', esq: '3x8 a 10', tec: '', prog: 'dupla', n: 3, faixa: [8, 10] },
-      ABDOMEN
+      { nome: 'Rosca bayesiana na polia', curto: 'Rosca bayesiana', g: 'P', m: 'biceps', esq: '3x8 a 10 por lado', tec: 'De costas para a polia, braço atrás do corpo', prog: 'dupla', n: 3, faixa: [8, 10], porLado: true }
     ] },
-  { key: 'ter', curto: 'Ter', nome: 'Terça-feira', titulo: 'Peito (superior) e tríceps', poses: true, cardio: CARDIO_PADRAO,
+  { key: 'ter', curto: 'Ter', nome: 'Terça-feira', titulo: 'Peito superior, tríceps e lateral', poses: true, cardio: CARDIO_PADRAO,
     ex: [
       { nome: 'Supino iso-lateral inclinado na máquina', curto: 'Supino iso-lateral inclinado', g: 'G', m: 'peito', esq: '4x6 a 10', tec: '1 aquecimento + top set + back-off', prog: 'top', aq: 1, n: 3, faixa: [6, 10] },
       { nome: 'Supino reto na máquina deitado', g: 'G', m: 'peito', esq: '3x12/10/8', tec: 'Pegada neutra', prog: 'piramide', piramide: [12, 10, 8] },
-      { nome: 'Crucifixo no cabo baixo', g: 'G', m: 'peito', esq: '3x12 a 15', tec: 'Foco no peitoral alto', prog: 'dupla', n: 3, faixa: [12, 15] },
+      { nome: 'Crucifixo inclinado com halter', g: 'G', m: 'peito', esq: '3x12 a 15', tec: 'Banco a 30°', prog: 'dupla', n: 3, faixa: [12, 15] },
       { nome: 'Peck deck', g: 'G', m: 'peito', esq: '3x12 a 15', tec: 'Drop set só na última', prog: 'dupla', n: 3, faixa: [12, 15] },
       { nome: 'Elevação lateral na polia ou máquina', curto: 'Lateral polia ou máquina', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '4x15 a 20', tec: 'Parciais na última', prog: 'dupla', n: 4, faixa: [15, 20] },
       { nome: 'Tríceps francês máquina ou polia', g: 'P', m: 'triceps', esq: '3x8 a 10', tec: 'Sem falha', prog: 'dupla', n: 3, faixa: [8, 10] },
-      { nome: 'Tríceps na corda ou barra V', g: 'P', m: 'triceps', esq: '3x10 a 12', tec: 'Drop set só na última', prog: 'dupla', n: 3, faixa: [10, 12] }
-    ] },
-  { key: 'qua', curto: 'Qua', nome: 'Quarta-feira', titulo: 'Pernas (manutenção)', poses: false, cardio: { opcoes: ['Esteira'], min: 30, int: 'Moderado' },
-    ex: [
-      { nome: 'Hack, pêndulo ou Smith', g: 'G', m: 'quadriceps', esq: '5x20/15/12/10/8', tec: '1 aquecimento + 4 válidas', prog: 'piramide', aq: 1, piramide: [20, 15, 12, 10, 8] },
-      { nome: 'Leg press 45°', g: 'G', m: 'quadriceps', esq: '3x15/12/10', tec: '', prog: 'piramide', piramide: [15, 12, 10] },
-      { nome: 'Stiff barra', g: 'G', m: 'posterior', esq: '4x8 a 10', tec: 'Pausa de 1s embaixo', prog: 'dupla', n: 4, faixa: [8, 10] },
-      { nome: 'Cadeira extensora', g: 'G', m: 'quadriceps', esq: '3x12 a 15', tec: 'Drop set só na última', prog: 'dupla', n: 3, faixa: [12, 15] },
-      { nome: 'Flexora unilateral ou mesa flexora', g: 'G', m: 'posterior', esq: '4x10 a 12', tec: '', prog: 'dupla', n: 4, faixa: [10, 12] },
-      { nome: 'Panturrilha em pé na máquina', g: 'P', m: 'panturrilha', esq: '4x12 a 15', tec: 'Pausa de 2s embaixo', prog: 'dupla', n: 4, faixa: [12, 15] }
-    ] },
-  { key: 'qui', curto: 'Qui', nome: 'Quinta-feira', titulo: 'Ombros (prioridade)', poses: true, cardio: { opcoes: ['Escada', 'Esteira', 'Elíptico'], min: 30, int: 'Moderado a avançado' },
-    ex: [
-      { nome: 'Elevação lateral com halter', curto: 'Lateral com halter', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '4x12 a 15', tec: '1 aquecimento + 3 válidas', prog: 'dupla', aq: 1, n: 3, faixa: [12, 15] },
-      { nome: 'Desenvolvimento com halter', g: 'P', m: 'ombro', esq: '3x8 a 10', tec: 'Top set + back-off', prog: 'top', n: 3, faixa: [8, 10] },
-      { nome: 'Elevação lateral na máquina', curto: 'Lateral na máquina', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '4x15 a 20', tec: 'Parciais na última', prog: 'dupla', n: 4, faixa: [15, 20] },
-      { nome: 'Elevação unilateral na polia', curto: 'Unilateral polia, por trás', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '3x12 a 15 por lado', tec: 'Cabo por trás do corpo', prog: 'dupla', n: 3, faixa: [12, 15], porLado: true },
-      { nome: 'Crucifixo invertido no cabo', g: 'P', m: 'ombro', selo: 'Ombro posterior', esq: '3x15 a 20', tec: '', prog: 'dupla', n: 3, faixa: [15, 20] },
+      { nome: 'Tríceps na corda ou barra V', g: 'P', m: 'triceps', esq: '3x10 a 12', tec: 'Drop set só na última', prog: 'dupla', n: 3, faixa: [10, 12] },
       ABDOMEN
     ] },
-  { key: 'sex', curto: 'Sex', nome: 'Sexta-feira', titulo: 'Costas (espessura) e bíceps', poses: false, cardio: CARDIO_PADRAO,
+  { key: 'qua', curto: 'Qua', nome: 'Quarta-feira', titulo: 'Ombros + pernas (manutenção)', poses: false, cardio: { opcoes: ['Esteira'], min: 20, int: 'Moderado' },
+    ex: [
+      { nome: 'Desenvolvimento com halter', g: 'P', m: 'ombro', esq: '4x8 a 10', tec: '1 aquecimento + top set + back-off. Ombro primeiro', prog: 'top', aq: 1, n: 3, faixa: [8, 10] },
+      { nome: 'Elevação lateral na máquina', curto: 'Lateral na máquina', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '4x15 a 20', tec: 'Parciais na última', prog: 'dupla', n: 4, faixa: [15, 20] },
+      { nome: 'Elevação lateral deitado no banco inclinado', curto: 'Lateral deitado no banco', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '3x12 a 15 por lado', tec: 'Deitado de lado, banco a 30 a 45°', prog: 'dupla', n: 3, faixa: [12, 15], porLado: true },
+      { nome: 'Hack, pêndulo ou Smith', g: 'G', m: 'quadriceps', esq: '4x20/15/12/10', tec: '1 aquecimento + 3 válidas', prog: 'piramide', aq: 1, piramide: [20, 15, 12, 10] },
+      { nome: 'Stiff barra', g: 'G', m: 'posterior', esq: '3x8 a 10', tec: 'Pausa de 1s embaixo', prog: 'dupla', n: 3, faixa: [8, 10] },
+      { nome: 'Flexora unilateral ou mesa flexora', g: 'G', m: 'posterior', esq: '3x10 a 12', tec: '', prog: 'dupla', n: 3, faixa: [10, 12] },
+      { nome: 'Panturrilha em pé na máquina', g: 'P', m: 'panturrilha', esq: '3x12 a 15', tec: 'Pausa de 2s embaixo', prog: 'dupla', n: 3, faixa: [12, 15] }
+    ] },
+  { key: 'sex', curto: 'Sex', nome: 'Sexta-feira', titulo: 'Costas (espessura), bíceps e ombro', poses: false, cardio: CARDIO_PADRAO,
     ex: [
       { nome: 'Remada máquina guiada pegada aberta', g: 'G', m: 'costas', esq: '4x15/12/10/8', tec: '1 aquecimento + pirâmide', prog: 'piramide', aq: 1, piramide: [15, 12, 10, 8] },
-      { nome: 'Remada baixa iso-lateral', g: 'G', m: 'costas', esq: '4x6 a 10', tec: 'Top set + back-off, unilateral', prog: 'top', n: 4, faixa: [6, 10] },
-      { nome: 'Remada cavalinho na máquina', g: 'G', m: 'costas', esq: '3x8 a 10', tec: 'Pegada neutra', prog: 'dupla', n: 3, faixa: [8, 10] },
+      { nome: 'Remada baixa iso-lateral', g: 'G', m: 'costas', esq: '3x6 a 10', tec: 'Top set + 2 back-off, unilateral, sem aproximações', prog: 'top', n: 3, faixa: [6, 10] },
+      { nome: 'Remada com halter apoiada no banco inclinado', curto: 'Remada halter apoiada', g: 'G', m: 'costas', esq: '3x8 a 10', tec: 'De bruços no banco inclinado', prog: 'dupla', n: 3, faixa: [8, 10] },
       { nome: 'Remada baixa com triângulo', g: 'G', m: 'costas', esq: '3x10 a 12', tec: 'Pausa de 1s contraído', prog: 'dupla', n: 3, faixa: [10, 12] },
+      { nome: 'Elevação lateral com halter', curto: 'Lateral com halter', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '4x12 a 15', tec: '', prog: 'dupla', n: 4, faixa: [12, 15] },
+      { nome: 'Crucifixo invertido no cabo', g: 'P', m: 'ombro', selo: 'Ombro posterior', esq: '3x15 a 20', tec: '', prog: 'dupla', n: 3, faixa: [15, 20] },
       { nome: 'Rosca martelo na polia', g: 'P', m: 'biceps', esq: '3x10 a 12', tec: 'Na corda', prog: 'dupla', n: 3, faixa: [10, 12] },
-      { nome: 'Rosca barra reta sentado', g: 'P', m: 'biceps', esq: '3x10 a 12', tec: 'Cotovelo apoiado no joelho', prog: 'dupla', n: 3, faixa: [10, 12] },
       { nome: 'Rosca scott na máquina', g: 'P', m: 'biceps', esq: '3x10 a 12', tec: 'Drop set só na última', prog: 'dupla', n: 3, faixa: [10, 12] }
     ] },
-  { key: 'sab', curto: 'Sáb', nome: 'Sábado', titulo: 'Peito e tríceps', poses: true, cardio: CARDIO_PADRAO,
+  { key: 'sab', curto: 'Sáb', nome: 'Sábado', titulo: 'Peito, tríceps e lateral', poses: true, cardio: CARDIO_PADRAO,
     ex: [
       { nome: 'Supino inclinado com halter', g: 'G', m: 'peito', esq: '4x6 a 10', tec: '1 aquecimento + top set + back-off', prog: 'top', aq: 1, n: 3, faixa: [6, 10] },
-      { nome: 'Supino reto na barra', g: 'G', m: 'peito', esq: '3x12/10/8', tec: '', prog: 'piramide', piramide: [12, 10, 8] },
+      { nome: 'Supino com halter em banco baixo', curto: 'Supino halter banco baixo', g: 'G', m: 'peito', esq: '3x12/10/8', tec: 'Banco a 15 a 20°', prog: 'piramide', piramide: [12, 10, 8] },
       { nome: 'Crossover na polia alta', g: 'G', m: 'peito', esq: '3x12 a 15', tec: '', prog: 'dupla', n: 3, faixa: [12, 15] },
       { nome: 'Elevação lateral unilateral na polia', curto: 'Unilateral polia', g: 'P', m: 'ombro', selo: 'Ombro lateral', esq: '3x15 a 20 por lado', tec: '', prog: 'dupla', n: 3, faixa: [15, 20], porLado: true },
       { nome: 'Tríceps mergulho', g: 'P', m: 'triceps', esq: '3x8 a 12', tec: 'Tronco reto', prog: 'dupla', n: 3, faixa: [8, 12] },
@@ -547,7 +543,7 @@ const DIETA = {
 /* ==========================================================================
    3. Utilidades
    ========================================================================== */
-const VERSAO = '2.0 (18/10/2026)';
+const VERSAO = '3.1 (08/12/2026)';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const pad2 = n => String(n).padStart(2, '0');
@@ -568,7 +564,7 @@ const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().repla
 const fmtTempo = s => Math.floor(s / 60) + ':' + pad2(s % 60);
 const DOW = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
 const DOW_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const diaHojeKey = () => { const k = DOW[new Date().getDay()]; return k === 'dom' ? null : k; };
+const diaHojeKey = () => { const k = DOW[new Date().getDay()]; return PLANO.some(d => d.key === k) ? k : null; };
 const ehDomingo = () => new Date().getDay() === 0;
 
 PLANO.forEach(d => d.ex.forEach(ex => { if (!ex.id) ex.id = slug(ex.nome); }));
@@ -600,7 +596,7 @@ const IC = {
    4. Armazenamento local (nada vai para a nuvem)
    ========================================================================== */
 const K = { draft: 'tn_draft', hist: 'tn_hist', med: 'tn_medidas', dieta: 'tn_dieta', cfg: 'tn_cfg', timer: 'tn_timer' };
-const CFG_PADRAO = { telaAcesa: true, inicioPlano: '', campeonato: '', ultimaFoto: '', ultimoBackup: '' };
+const CFG_PADRAO = { telaAcesa: true, inicioPlano: '', campeonato: '', ultimaFoto: '', ultimoBackup: '', pediuNotif: false };
 
 function carregar(k, padrao) {
   try { const raw = localStorage.getItem(k); if (raw == null) return padrao; const v = JSON.parse(raw); return v == null ? padrao : v; }
@@ -768,7 +764,7 @@ function fase() {
   const dias = diffDias(ini, h);
   if (dias < 0) return { semana: 0, chave: 'antes', nome: 'Antes do início', regra: 'O plano começa em ' + ddmm(ini) + '.', faltam };
   const semana = Math.floor(dias / 7) + 1;
-  if (faltam !== null && faltam >= 0 && faltam <= 28) return { semana, chave: 'manutencao', nome: 'Manutenção', regra: 'Corte 20 a 30% das séries e mantenha as cargas. Dia de ombro inteiro.', faltam };
+  if (faltam !== null && faltam >= 0 && faltam <= 28) return { semana, chave: 'manutencao', nome: 'Manutenção', regra: 'Corte 20 a 30% das séries e mantenha as cargas. As séries de ombro ficam inteiras.', faltam };
   if (semana <= 4) return { semana, chave: 'construcao', nome: 'Construção', regra: '2 reps sobrando. Ache as cargas de cada máquina.', faltam };
   if (semana === 5) return { semana, chave: 'deload', nome: 'Deload', regra: 'Metade das séries, mesma carga.', faltam };
   if (semana <= 10) return { semana, chave: 'intensificacao', nome: 'Intensificação', regra: '0 a 1 rep sobrando, técnicas liberadas.', faltam };
@@ -800,10 +796,16 @@ function aoPrimeiroToque() {
 }
 EVENTOS_GESTO.forEach(ev => document.addEventListener(ev, aoPrimeiroToque, true));
 
-/* 3 bipes curtos e altos, gerados na hora (Web Audio API) */
+/* 3 bipes curtos e altos, gerados na hora (Web Audio API).
+   Devolve uma promessa: true se o som saiu, false se o celular bloqueou o áudio. */
 function apito() {
-  const c = ctxAudio(); if (!c) return;
+  return new Promise(res => {
+  let c = ctxAudio();
+  if (c && c.state === 'closed') { actx = null; c = ctxAudio(); }
+  if (!c) { res(false); return; }
+  let feito = false; const fim = ok => { if (!feito) { feito = true; res(ok); } };
   const tocar = () => {
+    if (c.state !== 'running') { fim(false); return; }
     try {
       const t0 = c.currentTime + 0.04;
       for (let i = 0; i < 3; i++) {
@@ -818,10 +820,35 @@ function apito() {
         o.connect(g); g.connect(c.destination);
         o.start(t); o.stop(t + 0.21);
       }
-    } catch (e) {}
+      fim(true);
+    } catch (e) { fim(false); }
   };
-  if (c.state !== 'running') { c.resume().then(tocar).catch(tocar); } else tocar();
+  if (c.state !== 'running') { try { c.resume().then(tocar).catch(() => fim(false)); } catch (e) { fim(false); } setTimeout(() => fim(false), 1500); }
+  else tocar();
+  });
 }
+
+/* ---------- Aviso fora do app (notificação feita pelo service worker) ---------- */
+const temNotif = () => 'Notification' in window && 'serviceWorker' in navigator;
+const notifOk = () => temNotif() && Notification.permission === 'granted';
+function swMsg(m) {
+  if (!('serviceWorker' in navigator)) return;
+  try { navigator.serviceWorker.ready.then(r => { if (r.active) r.active.postMessage(m); }).catch(() => {}); } catch (e) {}
+}
+function pedirNotif() {
+  if (!temNotif() || Notification.permission !== 'default') return Promise.resolve(notifOk());
+  S.cfg.pediuNotif = true; salvar(K.cfg, S.cfg);
+  try {
+    return Promise.resolve(Notification.requestPermission()).then(() => { if (ui.aba === 'regras') render(); return notifOk(); }).catch(() => false);
+  } catch (e) { return Promise.resolve(false); }
+}
+function textoNotif() {
+  if (!temNotif()) return { on: false, txt: 'Este celular não permite' };
+  if (Notification.permission === 'granted') return { on: true, txt: 'Ligado. Toque para testar' };
+  if (Notification.permission === 'denied') return { on: false, txt: 'Bloqueado. Libere as notificações do app nas configurações do celular' };
+  return { on: false, txt: 'Desligado. Toque para ativar' };
+}
+function sincronizarSW() { if (T && !T.alertado && notifOk()) swMsg({ t: 'timer', fim: T.fim, total: T.total, rotulo: T.rotulo }); }
 function vibrar(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
 let wl = null;
@@ -855,6 +882,7 @@ const elTimer = $('#timer'), elNum = $('#timerNum'), elProg = $('#timerProg'), e
 
 function iniciarDescanso(seg, rotulo) {
   desbloquearAudio();
+  if (temNotif() && Notification.permission === 'default' && !S.cfg.pediuNotif) pedirNotif().then(ok => { if (ok) sincronizarSW(); });
   clearTimeout(tFecha);
   T = { fim: Date.now() + seg * 1000, total: seg, rotulo: rotulo, alertado: false };
   salvar(K.timer, T);
@@ -868,11 +896,13 @@ function abrirTimer() {
   elPular.textContent = 'Pular';
   clearInterval(tInt);
   tInt = setInterval(tick, 250);
+  sincronizarSW();
   tick();
 }
 function fecharTimer() {
   clearInterval(tInt); clearTimeout(tFecha);
   T = null; salvar(K.timer, null);
+  if (notifOk()) swMsg({ t: 'parar' });
   elTimer.classList.remove('aberto', 'fim');
   document.body.classList.remove('com-timer');
 }
@@ -894,7 +924,12 @@ function terminou(atrasoMs) {
   elPular.textContent = 'Fechar';
   if (!T.alertado) {
     T.alertado = true; salvar(K.timer, T);
-    if (atrasoMs < 8000) { apito(); vibrar([350, 120, 350, 120, 350]); }
+    if (atrasoMs < 8000) {
+      const rot = T.rotulo;
+      vibrar([350, 120, 350, 120, 350]);
+      /* se o celular bloqueou o som, o aviso sai como notificação */
+      apito().then(ok => { if (!ok && notifOk()) swMsg({ t: 'alertar', rotulo: rot }); });
+    }
   }
   clearTimeout(tFecha);
   tFecha = setTimeout(() => { if (T && T.alertado) fecharTimer(); }, 7000);
@@ -911,6 +946,7 @@ function ajustarTimer(delta) {
   const rest = (T.fim - Date.now()) / 1000;
   if (rest > T.total) T.total = Math.ceil(rest);
   salvar(K.timer, T);
+  sincronizarSW();
   tick();
 }
 function retomarTimer() {
@@ -954,7 +990,7 @@ function datasSemana() {
   const d = new Date(); const dow = d.getDay();
   const seg = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (dow === 0 ? -6 : 1 - dow));
   const out = {};
-  PLANO.forEach((p, i) => { out[p.key] = iso(new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + i)); });
+  PLANO.forEach(p => { const i = DOW.indexOf(p.key) - 1; out[p.key] = iso(new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + i)); });
   return out;
 }
 function primeirosDoGrupo(dia) {
@@ -1019,7 +1055,7 @@ function cardEx(key, ex, idx, primeiro, popI) {
     '<h3>' + esc(ex.nome) + '</h3>' +
     '<div class="ex-meta"><b>' + esc(ex.esq) + '</b>' + (ex.tec ? '<span>' + esc(ex.tec) + '</span>' : '') + '<span>Descanso ' + fmtTempo(DESCANSO[ex.g]) + '</span>' +
     (u ? '<span>Última vez em ' + ddmm(u.e.data) + '</span>' : '') + '</div>' +
-    (primeiro ? '<p class="aprox">Aproximações antes: 40% × 12, 60% × 8, 80% × 4. Não contam como série.</p>' : '') +
+    (primeiro ? '<p class="aprox">' + (ex.prog === 'top' && ex.aq ? 'O aquecimento são as aproximações: 40% × 12, 60% × 8, 80% × 4. Não precisa de série extra.' : 'Aproximações antes: 40% × 12, 60% × 8, 80% × 4. Não contam como série.') + '</p>' : '') +
     dica + (u ? '' : '<p class="primeira">Primeira vez registrando este exercício.</p>') +
     '<div class="series">' + ser.map((s, i) => linhaSerie(ex, s, rows[i], u ? u.rows[i] : null, i, popI === i)).join('') + '</div>' +
     '<div class="slot-aviso">' + htmlAvisoSubir(ex, rows) + '</div></article>';
@@ -1039,7 +1075,7 @@ function cardPoses(key) {
   const d = S.draft[key]; const feito = !!(d && d.poses);
   return '<article class="card extra' + (feito ? ' feito' : '') + '" id="cardPoses"><div class="extra-txt">' +
     '<div class="ex-tags"><span class="selo" style="--c:#E8342A"><i></i>Palco</span></div>' +
-    '<h3>Poses</h3><div class="ex-meta"><b>10 a 15 min</b><span>Frente, lado, costas, transições e vácuo</span></div></div>' +
+    '<h3>Poses e vácuo</h3><div class="ex-meta"><b>10 min, em casa</b><span>Frente, lado, costas, transições e vácuo</span></div></div>' +
     btnChk(feito, 'poses-chk') + '</article>';
 }
 function vTreino() {
@@ -1065,7 +1101,9 @@ function vTreino() {
   }).join('') + '</div></nav>';
 
   if (!dia) {
-    h += '<section class="card descanso"><h2>Domingo é descanso</h2><p>Dia de meal prep. Na dieta de hoje sai a banana do café e a batata-doce do jantar.</p>' +
+    h += '<section class="card descanso">' + (ehDomingo()
+      ? '<h2>Domingo é descanso</h2><p>Dia de meal prep. Na dieta de hoje sai a banana do café e a batata-doce do jantar.</p>'
+      : '<h2>Quinta é descanso</h2><p>Sem musculação. O ombro agora está distribuído na terça, quarta, sexta e sábado.</p><p>Poses e vácuo em casa: 10 min.</p>') +
       '<p class="nota">Quer adiantar ou repetir um treino? Toque em um dia acima.</p></section>';
     return h;
   }
@@ -1174,14 +1212,14 @@ function dietaHoje() {
   return o;
 }
 function vDieta() {
-  const dom = ehDomingo(); const st = S.dieta[hoje()] || { ref: {}, agua: 0, log: [] };
+  const dom = ehDomingo(); const semTreino = !diaHojeKey(); const st = S.dieta[hoje()] || { ref: {}, agua: 0, log: [] };
   const refs = DIETA.refeicoes.filter(r => !r.bloco);
   const feitas = refs.filter(r => st.ref && st.ref[r.id]).length;
   const meta = DIETA.aguaMetaMl; const agua = st.agua || 0;
   let h = '<header class="topo"><div class="topo-txt"><p class="topo-data">Cut, ' + esc(dataLonga(new Date()).toLowerCase()) + '</p><h1>Dieta</h1></div></header>';
   h += '<p class="nota" style="margin:-4px 4px 12px">' + (dom
     ? 'Domingo de descanso: sem banana no café e sem batata-doce no jantar.'
-    : 'Dia de treino: cerca de ' + fmt(DIETA.alvoKcal, 0) + ' kcal e ' + fmt(DIETA.alvoProteinaG, 0) + ' g de proteína.') + '</p>';
+    : (semTreino ? 'Quinta de descanso, mesma dieta: cerca de ' : 'Dia de treino: cerca de ') + fmt(DIETA.alvoKcal, 0) + ' kcal e ' + fmt(DIETA.alvoProteinaG, 0) + ' g de proteína.') + '</p>';
   h += '<section class="card"><div class="linha-meta"><b>Refeições</b><span>' + feitas + ' de ' + refs.length + '</span></div>' +
     '<div class="barra' + (feitas === refs.length ? ' ok' : '') + '"><i style="width:' + (100 * feitas / refs.length) + '%"></i></div>' +
     '<div class="agua-bloco"><div class="linha-meta"><b>Água</b></div>' +
@@ -1192,7 +1230,7 @@ function vDieta() {
 
   DIETA.refeicoes.forEach(r => {
     if (r.bloco) {
-      h += '<div class="bloco-treino"><span class="hora">' + esc(r.hora).replace(' a ', '<br>a ') + '</span><span>' + (dom ? 'Descanso' : esc(r.nome)) + '</span></div>';
+      h += '<div class="bloco-treino"><span class="hora">' + esc(r.hora).replace(' a ', '<br>a ') + '</span><span>' + (semTreino ? 'Descanso' : esc(r.nome)) + '</span></div>';
       return;
     }
     const feita = !!(st.ref && st.ref[r.id]);
@@ -1385,25 +1423,27 @@ function vRegras() {
 
   h += '<h2 class="secao">Execução</h2>';
   h += regra('Aquecimento', '5 minutos de mobilidade e rotação externa com elástico nos dias de tronco, ou bike no dia de perna.');
-  h += regra('Aproximações', 'No 1º exercício de cada grupo: 40% × 12, 60% × 8, 80% × 4. Não contam como série.');
+  h += regra('Aproximações', 'No 1º exercício de cada grupo: 40% × 12, 60% × 8, 80% × 4. Não contam como série. Nos exercícios com top set, elas são o próprio aquecimento.');
   h += regra('Séries válidas', 'Terminam com 0 a 2 reps sobrando, conforme a fase. Técnica desmontou, a série acabou.');
   h += regra('Drop set e parciais', 'Só na última série dos isolados. Nunca em top set.');
   h += regra('Dor articular', 'Dor na articulação, não queimação: pule o top set e a técnica naquele dia.');
-  h += regra('Descanso', 'Músculos grandes (costas, peito, quadríceps, posterior e glúteo): 1:30. Músculos pequenos (ombro, bíceps, tríceps, panturrilha e abdômen): 1:15. O cronômetro começa sozinho quando você marca a série.');
+  h += regra('Descanso', 'Músculos grandes (costas, peito, quadríceps, posterior e glúteo): 1:30. Músculos pequenos (ombro, bíceps, tríceps, panturrilha e abdômen): 1:15. O cronômetro começa sozinho quando você marca a série. Fora do app, ele aparece como notificação e avisa no fim.');
 
   h += '<h2 class="secao">Periodização</h2><section class="card regra"><ul class="fases">' +
-    [['construcao', 'Semanas 1 a 4', '2 reps sobrando.'], ['deload', 'Semana 5: deload', 'Metade das séries, mesma carga.'], ['intensificacao', 'Semanas 6 a 10', '0 a 1 rep sobrando, técnicas liberadas.'], ['manutencao', 'Últimas 3 a 4 semanas', 'Corte 20 a 30% das séries e mantenha a carga. Dia de ombro inteiro.']]
+    [['construcao', 'Semanas 1 a 4', '2 reps sobrando.'], ['deload', 'Semana 5: deload', 'Metade das séries, mesma carga.'], ['intensificacao', 'Semanas 6 a 10', '0 a 1 rep sobrando, técnicas liberadas.'], ['manutencao', 'Últimas 3 a 4 semanas', 'Corte 20 a 30% das séries e mantenha a carga. As séries de ombro ficam inteiras.']]
       .map(x => '<li' + (f && f.chave === x[0] ? ' class="atual"' : '') + '><b>' + x[1] + '</b>' + x[2] + '</li>').join('') + '</ul></section>';
 
   h += '<h2 class="secao">Todos os dias</h2>';
-  h += regra('Cardio', 'Na quarta, intensidade média. Para secar mais, aumente o tempo, não a intensidade.');
-  h += regra('Poses', 'Terça, quinta e sábado: 10 a 15 min no fim do treino. Frente, lado, costas, transições e vácuo.');
-  h += regra('Volume semanal', 'Ombro lateral: cerca de 18 séries. Peito: cerca de 21. Tríceps: 4 exercícios, sem falha forçada.');
+  h += regra('Tempo de treino', 'Até 1h10 de musculação + 20 min de cardio. Se apertar, corte primeiro a última série dos isolados.');
+  h += regra('Cardio', '20 min no fim de cada treino. Na quarta, intensidade média. Para secar mais, aumente o tempo, não a intensidade.');
+  h += regra('Poses e vácuo', 'Terça, quinta e sábado: 10 min em casa. Frente, lado, costas, transições e vácuo.');
+  h += regra('Volume semanal', 'Ombro lateral: 18 séries em 4 dias (terça, quarta, sexta e sábado). Peito: cerca de 21. Tríceps: 4 exercícios, sem falha forçada.');
 
   h += '<h2 class="secao" id="ajustes">Ajustes</h2><section class="card" style="padding-top:6px;padding-bottom:6px">' +
     '<label class="ajuste"><span class="ajuste-txt"><b>Início do plano</b><span>Conta as semanas da periodização</span></span><input class="entrada" type="date" data-cfg="inicioPlano" value="' + esc(S.cfg.inicioPlano) + '"></label>' +
     '<label class="ajuste"><span class="ajuste-txt"><b>Data do campeonato</b><span>Ativa a fase de manutenção nas últimas 4 semanas</span></span><input class="entrada" type="date" data-cfg="campeonato" value="' + esc(S.cfg.campeonato) + '"></label>' +
     '<button class="ajuste" data-act="tela"><span class="ajuste-txt"><b>Tela acesa no treino</b><span>Evita que a tela apague entre as séries</span></span><span class="switch' + (S.cfg.telaAcesa ? ' on' : '') + '" data-tela-switch></span></button>' +
+    '<button class="ajuste" data-act="notif"><span class="ajuste-txt"><b>Cronômetro fora do app</b><span>' + esc(textoNotif().txt) + '</span></span><span class="switch' + (textoNotif().on ? ' on' : '') + '"></span></button>' +
     '<button class="ajuste" data-act="testar-apito"><span class="ajuste-txt"><b>Testar apito e vibração</b><span>Confira o volume do celular antes do treino</span></span><span class="tipo">Testar</span></button>' +
     '</section><p class="versao">Versão ' + VERSAO + '. Dados salvos só neste celular.</p>';
   return h;
@@ -1503,6 +1543,15 @@ document.addEventListener('click', ev => {
     case 'tela': {
       if (b.hasAttribute('data-tela-pilula') && S.cfg.telaAcesa && !wl && 'wakeLock' in navigator) { pedirTela(); break; }
       S.cfg.telaAcesa = !S.cfg.telaAcesa; salvar(K.cfg, S.cfg); if (S.cfg.telaAcesa) { pedirTela(); toast('A tela fica acesa com o app aberto.'); } else { soltarTela(); toast('A tela volta a apagar sozinha.'); } break; }
+    case 'notif': {
+      if (!temNotif()) { toast('Este celular não deixa o app mostrar notificações.', 3500); break; }
+      if (Notification.permission === 'denied') { toast('Libere as notificações do app nas configurações do Android.', 4000); break; }
+      pedirNotif().then(ok => {
+        render();
+        if (ok) { swMsg({ t: 'teste' }); toast('Saia do app: a notificação de teste aparece agora.', 3500); }
+        else toast('Sem permissão, o aviso fica só dentro do app.', 3500);
+      });
+      break; }
     case 'testar-apito': desbloquearAudio(); apito(); vibrar([350, 120, 350, 120, 350]); toast('Se não ouviu, aumente o volume de mídia do celular.', 3500); break;
     case 'ref-chk': { const st = dietaHoje(); const id = b.dataset.id; st.ref[id] = !st.ref[id]; salvar(K.dieta, S.dieta); const y = window.scrollY; render(); window.scrollTo(0, y); if (st.ref[id]) { const nb = $('[data-act="ref-chk"][data-id="' + id + '"]'); if (nb) nb.classList.add('pop'); vibrar(12); } break; }
     case 'agua': { const st = dietaHoje(); const ml = +b.dataset.ml; st.agua += ml; st.log.push(ml); salvar(K.dieta, S.dieta); const y = window.scrollY; render(); window.scrollTo(0, y); if (st.agua >= DIETA.aguaMetaMl && st.agua - ml < DIETA.aguaMetaMl) toast('Meta de água batida.'); break; }
@@ -1581,6 +1630,7 @@ document.addEventListener('keydown', ev => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    if (notifOk()) swMsg({ t: 'visivel' });
     if (T) retomarTimer();
     if (actx && actx.state !== 'running') { try { actx.resume().catch(() => {}); } catch (e) {} }
     pedirTela();

@@ -312,7 +312,8 @@ input[type=date].entrada{font-size:16px;min-width:0}
 .timer-anel .prog{stroke:var(--coral);transition:stroke-dashoffset .25s linear,stroke .3s}
 .timer-num{position:absolute;inset:0;display:grid;place-items:center;font-size:28px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .timer-rot{margin:0 2px 8px;font-size:13px;font-weight:700;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.timer-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.timer-btns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.timer-btns .flutuar{background:#16181D;color:#fff;font-size:14px}
 .timer-btns button{height:48px;border-radius:12px;background:var(--soft);font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
 .timer-btns button:active{transform:scale(.96)}
 .timer-btns .pular{background:var(--coral-soft);color:var(--coral)}
@@ -372,6 +373,7 @@ body.com-timer .toast{bottom:calc(var(--nav-h) + var(--sb) + 150px)}
     <div class="timer-btns">
       <button data-act="t-menos" aria-label="Tirar 15 segundos">−15s</button>
       <button data-act="t-mais" aria-label="Somar 30 segundos">+30s</button>
+      <button class="flutuar" data-act="t-flutuar" aria-label="Deixar o timer flutuando por cima dos outros apps">Flutuar</button>
       <button class="pular" data-act="t-pular" id="timerPular">Pular</button>
     </div>
   </div>
@@ -543,7 +545,7 @@ const DIETA = {
 /* ==========================================================================
    3. Utilidades
    ========================================================================== */
-const VERSAO = '3.1 (08/12/2026)';
+const VERSAO = '3.2 (08/12/2026)';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const pad2 = n => String(n).padStart(2, '0');
@@ -596,7 +598,7 @@ const IC = {
    4. Armazenamento local (nada vai para a nuvem)
    ========================================================================== */
 const K = { draft: 'tn_draft', hist: 'tn_hist', med: 'tn_medidas', dieta: 'tn_dieta', cfg: 'tn_cfg', timer: 'tn_timer' };
-const CFG_PADRAO = { telaAcesa: true, inicioPlano: '', campeonato: '', ultimaFoto: '', ultimoBackup: '', pediuNotif: false };
+const CFG_PADRAO = { telaAcesa: true, inicioPlano: '', campeonato: '', ultimaFoto: '', ultimoBackup: '', pediuNotif: false, flutuarAuto: false };
 
 function carregar(k, padrao) {
   try { const raw = localStorage.getItem(k); if (raw == null) return padrao; const v = JSON.parse(raw); return v == null ? padrao : v; }
@@ -849,6 +851,70 @@ function textoNotif() {
   return { on: false, txt: 'Desligado. Toque para ativar' };
 }
 function sincronizarSW() { if (T && !T.alertado && notifOk()) swMsg({ t: 'timer', fim: T.fim, total: T.total, rotulo: T.rotulo }); }
+
+/* ---------- Timer flutuante (janela de vídeo por cima dos outros apps) ----------
+   O cronômetro é desenhado num canvas, que vira um vídeo mudo (sem áudio, não pausa
+   a música nem o vídeo de outro app). Esse vídeo entra em picture-in-picture. */
+const pip = { canvas: null, ctx: null, video: null, int: null, ativo: false, acabou: false };
+const temPip = () => !!(document.pictureInPictureEnabled && window.HTMLVideoElement && HTMLVideoElement.prototype.requestPictureInPicture && HTMLCanvasElement.prototype.captureStream);
+function cortarTxt(g, t, max) {
+  if (g.measureText(t).width <= max) return t;
+  while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1);
+  return t + '…';
+}
+function desenharPip() {
+  const g = pip.ctx; if (!g) return;
+  const W = pip.canvas.width, H = pip.canvas.height;
+  const fonte = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  let s = null, fim = false, frac = 0;
+  if (T) { const ms = T.fim - Date.now(); s = Math.max(0, Math.ceil(ms / 1000)); fim = ms <= 0 || T.alertado; frac = Math.min(1, Math.max(0, ms / (T.total * 1000))); }
+  else if (pip.acabou) fim = true;
+  g.fillStyle = fim ? '#16A157' : '#16181D'; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (fim) {
+    g.fillStyle = '#fff'; g.font = '800 92px ' + fonte; g.fillText('Acabou!', W / 2, H / 2 - 26);
+    g.font = '700 34px ' + fonte; g.fillText('Próxima série', W / 2, H / 2 + 52);
+  } else if (s === null) {
+    g.fillStyle = '#C9CDD4'; g.font = '700 40px ' + fonte; g.fillText('Sem descanso agora', W / 2, H / 2 - 18);
+    g.font = '500 28px ' + fonte; g.fillText('Toque aqui para voltar ao treino', W / 2, H / 2 + 34);
+  } else {
+    g.fillStyle = '#fff'; g.font = '800 150px ' + fonte; g.fillText(fmtTempo(s), W / 2, H / 2 - 22);
+    g.fillStyle = '#C9CDD4'; g.font = '600 30px ' + fonte; g.fillText(cortarTxt(g, T.rotulo || 'Descanso', W - 60), W / 2, H - 70);
+    g.fillStyle = '#3A3F47'; g.fillRect(40, H - 34, W - 80, 12);
+    g.fillStyle = '#E8342A'; g.fillRect(40, H - 34, (W - 80) * frac, 12);
+  }
+}
+function prepararPip() {
+  if (pip.video || !temPip()) return pip.video;
+  const c = document.createElement('canvas'); c.width = 560; c.height = 315;
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true');
+  v.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(v);
+  pip.canvas = c; pip.ctx = c.getContext('2d'); pip.video = v;
+  desenharPip();
+  v.srcObject = c.captureStream(4);
+  v.play().catch(() => {});
+  v.addEventListener('enterpictureinpicture', () => { pip.ativo = true; clearInterval(pip.int); pip.int = setInterval(desenharPip, 250); desenharPip(); });
+  v.addEventListener('leavepictureinpicture', () => { pip.ativo = false; clearInterval(pip.int); });
+  v.addEventListener('pause', () => { if (pip.ativo) v.play().catch(() => {}); });
+  return v;
+}
+async function flutuar(auto) {
+  if (!temPip()) { if (!auto) toast('Este celular não deixa o timer flutuar. Use a janela pop-up da Samsung.', 4500); return false; }
+  try {
+    const v = prepararPip();
+    if (document.pictureInPictureElement === v) return true;
+    desenharPip();
+    if (v.readyState < 1) await new Promise((ok, erro) => { v.addEventListener('loadedmetadata', ok, { once: true }); setTimeout(erro, 2500); });
+    if (v.paused) await v.play();
+    await v.requestPictureInPicture();
+    return true;
+  } catch (e) {
+    if (!auto) toast('Não consegui deixar o timer flutuando aqui. Use a janela pop-up da Samsung.', 4500);
+    return false;
+  }
+}
 function vibrar(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
 
 let wl = null;
@@ -882,11 +948,13 @@ const elTimer = $('#timer'), elNum = $('#timerNum'), elProg = $('#timerProg'), e
 
 function iniciarDescanso(seg, rotulo) {
   desbloquearAudio();
+  pip.acabou = false; prepararPip();
   if (temNotif() && Notification.permission === 'default' && !S.cfg.pediuNotif) pedirNotif().then(ok => { if (ok) sincronizarSW(); });
   clearTimeout(tFecha);
   T = { fim: Date.now() + seg * 1000, total: seg, rotulo: rotulo, alertado: false };
   salvar(K.timer, T);
   abrirTimer();
+  if (S.cfg.flutuarAuto) flutuar(true);
 }
 function abrirTimer() {
   elTimer.classList.remove('fim');
@@ -900,6 +968,7 @@ function abrirTimer() {
   tick();
 }
 function fecharTimer() {
+  pip.acabou = !!(T && T.alertado);
   clearInterval(tInt); clearTimeout(tFecha);
   T = null; salvar(K.timer, null);
   if (notifOk()) swMsg({ t: 'parar' });
@@ -1427,7 +1496,7 @@ function vRegras() {
   h += regra('Séries válidas', 'Terminam com 0 a 2 reps sobrando, conforme a fase. Técnica desmontou, a série acabou.');
   h += regra('Drop set e parciais', 'Só na última série dos isolados. Nunca em top set.');
   h += regra('Dor articular', 'Dor na articulação, não queimação: pule o top set e a técnica naquele dia.');
-  h += regra('Descanso', 'Músculos grandes (costas, peito, quadríceps, posterior e glúteo): 1:30. Músculos pequenos (ombro, bíceps, tríceps, panturrilha e abdômen): 1:15. O cronômetro começa sozinho quando você marca a série. Fora do app, ele aparece como notificação e avisa no fim.');
+  h += regra('Descanso', 'Músculos grandes (costas, peito, quadríceps, posterior e glúteo): 1:30. Músculos pequenos (ombro, bíceps, tríceps, panturrilha e abdômen): 1:15. O cronômetro começa sozinho quando você marca a série. Toque em Flutuar para ele ficar numa janela pequena por cima dos outros apps.');
 
   h += '<h2 class="secao">Periodização</h2><section class="card regra"><ul class="fases">' +
     [['construcao', 'Semanas 1 a 4', '2 reps sobrando.'], ['deload', 'Semana 5: deload', 'Metade das séries, mesma carga.'], ['intensificacao', 'Semanas 6 a 10', '0 a 1 rep sobrando, técnicas liberadas.'], ['manutencao', 'Últimas 3 a 4 semanas', 'Corte 20 a 30% das séries e mantenha a carga. As séries de ombro ficam inteiras.']]
@@ -1443,6 +1512,7 @@ function vRegras() {
     '<label class="ajuste"><span class="ajuste-txt"><b>Início do plano</b><span>Conta as semanas da periodização</span></span><input class="entrada" type="date" data-cfg="inicioPlano" value="' + esc(S.cfg.inicioPlano) + '"></label>' +
     '<label class="ajuste"><span class="ajuste-txt"><b>Data do campeonato</b><span>Ativa a fase de manutenção nas últimas 4 semanas</span></span><input class="entrada" type="date" data-cfg="campeonato" value="' + esc(S.cfg.campeonato) + '"></label>' +
     '<button class="ajuste" data-act="tela"><span class="ajuste-txt"><b>Tela acesa no treino</b><span>Evita que a tela apague entre as séries</span></span><span class="switch' + (S.cfg.telaAcesa ? ' on' : '') + '" data-tela-switch></span></button>' +
+    '<button class="ajuste" data-act="flutuar-auto"><span class="ajuste-txt"><b>Timer flutuante automático</b><span>' + (temPip() ? 'Ao marcar a série, o timer vira uma janela pequena por cima dos outros apps' : 'Este celular não permite. Use a janela pop-up da Samsung') + '</span></span><span class="switch' + (S.cfg.flutuarAuto && temPip() ? ' on' : '') + '"></span></button>' +
     '<button class="ajuste" data-act="notif"><span class="ajuste-txt"><b>Cronômetro fora do app</b><span>' + esc(textoNotif().txt) + '</span></span><span class="switch' + (textoNotif().on ? ' on' : '') + '"></span></button>' +
     '<button class="ajuste" data-act="testar-apito"><span class="ajuste-txt"><b>Testar apito e vibração</b><span>Confira o volume do celular antes do treino</span></span><span class="tipo">Testar</span></button>' +
     '</section><p class="versao">Versão ' + VERSAO + '. Dados salvos só neste celular.</p>';
@@ -1540,6 +1610,12 @@ document.addEventListener('click', ev => {
     case 't-menos': ajustarTimer(-15); break;
     case 't-mais': ajustarTimer(30); break;
     case 't-pular': fecharTimer(); break;
+    case 't-flutuar': flutuar(false); break;
+    case 'flutuar-auto': {
+      if (!temPip()) { toast('Este celular não deixa o timer flutuar. Use a janela pop-up da Samsung.', 4500); break; }
+      S.cfg.flutuarAuto = !S.cfg.flutuarAuto; salvar(K.cfg, S.cfg); render();
+      toast(S.cfg.flutuarAuto ? 'Ao marcar a série, o timer vai flutuar sozinho.' : 'O timer só flutua quando você tocar em Flutuar.', 3500);
+      break; }
     case 'tela': {
       if (b.hasAttribute('data-tela-pilula') && S.cfg.telaAcesa && !wl && 'wakeLock' in navigator) { pedirTela(); break; }
       S.cfg.telaAcesa = !S.cfg.telaAcesa; salvar(K.cfg, S.cfg); if (S.cfg.telaAcesa) { pedirTela(); toast('A tela fica acesa com o app aberto.'); } else { soltarTela(); toast('A tela volta a apagar sozinha.'); } break; }

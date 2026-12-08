@@ -1,6 +1,6 @@
 /* Treino do Henrique: service worker
    Troque a versão abaixo sempre que publicar mudanças, para o celular pegar a versão nova. */
-const CACHE_NAME = 'treino-henrique-v3-1-2026-12-08';
+const CACHE_NAME = 'treino-henrique-v3-2-2026-12-08';
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-512-maskable.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
